@@ -942,8 +942,8 @@ func TestHistoricalNewTipOverlap(t *testing.T) {
 	}
 }
 
-// TestHistoricalAfterTip tests that attempting to scan past the current chain
-// tip works as expected.
+// TestHistoricalAfterTip tests that attempting to scan for multiple targets past
+// the current chain tip works as expected.
 func TestHistoricalAfterTip(t *testing.T) {
 	tc := newHistTestCtx(t)
 	defer tc.cleanup()
@@ -963,20 +963,32 @@ func TestHistoricalAfterTip(t *testing.T) {
 	tc.chain.extend(b)
 	tc.genBlocks(5, true)
 
-	completeChan := make(chan struct{})
-	foundChan := make(chan Event)
+	// Start the search for multiple targets with an EndHeight past the tip.
+	// The mock chain returns ErrBlockAfterTip in this situation.
+	const nbTargets = 3
+	endHeight := int32(tc.chain.tip.block.Header.Height) + 1
+	completeChans := make([]chan struct{}, nbTargets)
+	foundChans := make([]chan Event, nbTargets)
+	targets := make([]TargetAndOptions, nbTargets)
+	for i := range targets {
+		completeChans[i] = make(chan struct{})
+		foundChans[i] = make(chan Event)
+		targets[i] = TargetAndOptions{
+			Target: ConfirmedScript(0, testPkScript),
+			Options: []Option{
+				WithFoundChan(foundChans[i]),
+				WithCompleteChan(completeChans[i]),
+				WithEndHeight(endHeight),
+			},
+		}
+	}
+	tc.hist.FindMany(targets)
 
-	// Start the search with an EndHeight past the tip. The mock chain
-	// returns ErrBlockAfterTip in this situation.
-	tc.hist.Find(
-		ConfirmedScript(0, testPkScript),
-		WithFoundChan(foundChan),
-		WithCompleteChan(completeChan),
-		WithEndHeight(int32(tc.chain.tip.block.Header.Height)+1),
-	)
-
-	assertCompleted(t, completeChan)
-	assertFoundChanRcvHeight(t, foundChan, int32(b.block.Header.Height))
+	// Every target must be found and completed.
+	for i := range targets {
+		assertCompleted(t, completeChans[i])
+		assertFoundChanRcvHeight(t, foundChans[i], int32(b.block.Header.Height))
+	}
 }
 
 // TestHistoricalFindSpendAfterConfirm asserts that attempting to find a spent
