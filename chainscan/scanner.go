@@ -498,10 +498,9 @@ func (tl *targetList) add(newTargets ...*target) {
 }
 
 func (tl *targetList) removeAll() []*target {
-	targets := make([]*target, len(tl.targets))
-	var i int
+	targets := make([]*target, 0, len(tl.targets))
 	for t := range tl.targets {
-		targets[i] = t
+		targets = append(targets, t)
 	}
 	tl.remove(targets...)
 	return targets
